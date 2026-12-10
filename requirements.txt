@@ -1,0 +1,8 @@
+# Tested 2026-12-10 on Windows 11, Python 3.12.10 (CPU wheels) and with torch 2.5.1+cu121 on an RTX 3060 Laptop GPU.
+# For CUDA, install the matching torch/torchvision build from https://pytorch.org first.
+torch==2.5.1
+torchvision==0.20.1
+timm==1.0.30
+numpy==2.5.2
+pillow==12.3.0
+matplotlib==3.11.1
