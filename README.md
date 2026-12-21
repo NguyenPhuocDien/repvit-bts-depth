@@ -1,4 +1,11 @@
-# RepViT-BTS: ước lượng độ sâu từ một ảnh (demo suy luận)
+# RepViT-BTS: ước lượng độ sâu từ một ảnh
+
+> **Bản mới (v2.0.0): mô hình cuối của khóa luận.** Thử ngay trên điện thoại: https://phuocdien-repvit-bts-depth-demo.static.hf.space/
+>
+> Huấn luyện: tiền huấn luyện bằng nhãn giả từ Depth Anything V2-L (158.908 ảnh), tinh chỉnh trên NYU Depth V2 với CutDepth và drop path, seed 20261121.
+> Tập test NYU Depth V2 (654 ảnh, một lượt): δ1 **0,9252**, AbsRel 0,0936, RMSE 0,3366 m (trung bình seed 21 và 22: δ1 0,9247). BTS DenseNet-161: δ1 0,8855.
+> `infer.py` tải trọng số mới mặc định; bản ONNX và trọng số cũng có ở https://huggingface.co/PhuocDien/repvit-bts-depth. Bản v1.0.0 bên dưới vẫn giữ nguyên.
+
 
 Mã suy luận chính thức cho mô hình **RepViT–BTS** trong bài báo
 

@@ -23,9 +23,9 @@ from PIL import Image, ImageOps
 from repvit_bts import RepViTBTS
 
 # Released inference-only weights (state_dict + metadata, no optimizer state).
-WEIGHTS_NAME = "repvit_bts_nyu_b_s20261121_ema.pth"
-WEIGHTS_SHA256 = "1f97ffd272d6ce4436f0f06ee480d0c85dfbe43a48ce1f98bbc1896cc1b2f372"
-WEIGHTS_URL = "https://github.com/NguyenPhuocDien/repvit-bts-depth/releases/download/v1.0.0/" + WEIGHTS_NAME
+WEIGHTS_NAME = "repvit_bts_final_s21_nyu.pth"
+WEIGHTS_SHA256 = "153f5ed2a14e45562b89253a9245c28ff4e92781607b5137886b48f42fb07d81"
+WEIGHTS_URL = "https://github.com/NguyenPhuocDien/repvit-bts-depth/releases/download/v2.0.0/" + WEIGHTS_NAME
 DEFAULT_CHECKPOINT = Path(__file__).resolve().parent / "weights" / WEIGHTS_NAME
 
 MODEL_MAX_DEPTH = 10.0           # sigmoid output scale used in training (NYU); do not change
