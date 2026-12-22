@@ -82,7 +82,7 @@
 
   <div class="card" id="demo">
     <h2>Thử mô hình</h2>
-    <div class="row models"><span>Mô hình</span><button type="button" data-model="repvit" class="on">RepViT-BTS</button><button type="button" data-model="dav2s_indoor">DAV2-S trong nhà</button><button type="button" data-model="dav2s_outdoor">DAV2-S ngoài trời</button></div>
+    <div class="row models"><span>Mô hình</span><button type="button" data-model="repvit" class="on">RepViT-BTS (bản cuối)</button><button type="button" data-model="cutdpt">RepViT-BTS + CutDepth</button><button type="button" data-model="transnext">TransNeXt-BTS</button><button type="button" data-model="rb">RepViT-BTS gốc</button></div>
     <p class="hint" id="mnote"></p>
     <label class="btn primary" for="file">Chụp hoặc chọn ảnh<small>Nên dùng cảnh trong nhà</small></label>
     <input id="file" type="file" accept="image/*" hidden>
@@ -94,12 +94,12 @@
     <div class="ctl" id="ctl">
       <p class="hint">Chạm vào ảnh để xem khoảng cách ước lượng tới điểm đó.</p>
       <label><span>So sánh</span><input id="cmp" type="range" min="0" max="100" value="0"><b id="cmpv">Độ sâu</b></label>
-      <label><span>Ngưỡng gần</span><input id="tlo" type="range" min="0" max="10" step="0.05"><b id="tlov"></b></label>
-      <label><span>Ngưỡng xa</span><input id="thi" type="range" min="0" max="10" step="0.05"><b id="thiv"></b></label>
+      <label style="display:none"><span>Ngưỡng gần</span><input id="tlo" type="range" min="0" max="10" step="0.05"><b id="tlov"></b></label>
+      <label style="display:none"><span>Ngưỡng xa</span><input id="thi" type="range" min="0" max="10" step="0.05"><b id="thiv"></b></label>
       <div class="row calib"><span>Hiệu chỉnh</span><input id="kval" type="text" inputmode="decimal" autocomplete="off" placeholder="m thật"><button type="button" id="kapply">Áp dụng cho điểm đã chạm</button><button type="button" id="kreset">Bỏ</button></div>
       <p class="hint" id="knote">Biết khoảng cách thật tới một vật? Chạm vào vật đó, nhập số mét rồi bấm Áp dụng: cả bản đồ được co giãn theo.</p>
       <div class="row"><span>Bảng màu</span><button type="button" data-cmap="magma" class="on">Magma</button><button type="button" data-cmap="turbo">Turbo</button><button type="button" data-cmap="gray">Xám</button></div>
-      <div class="row"><button id="nearest" type="button">Điểm gần nhất</button><button id="farthest" type="button">Điểm xa nhất</button><button id="auto" type="button">Ngưỡng tự động</button></div>
+      <div class="row"><button id="nearest" type="button">Điểm gần nhất</button><button id="farthest" type="button">Điểm xa nhất</button><button id="auto" type="button" style="display:none">Ngưỡng tự động</button></div>
       <button id="save" class="btn primary" type="button">Lưu / chia sẻ ảnh kết quả</button>
     </div>
   </div>
@@ -158,10 +158,17 @@ async function download(url) {
   const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; } return buf;
 }
 // Tiêu cự chuẩn (px, khung 640 điểm ảnh ở cạnh dài) mà mỗi mô hình đã học: NYU 518,86; Hypersim 886,81/1024; Virtual KITTI 725,01/1242
+const XB = ['https://huggingface.co/PhuocDien/repvit-bts-depth/resolve/main/extra/'];
 const REFB = ['https://huggingface.co/PhuocDien/repvit-bts-depth/resolve/main/ref/'];
 const MODELS = {
-  repvit: { label: 'RepViT-BTS', f: 518.86, bases: BASES, file: land => `repvit_bts_${land ? '480x640' : '640x480'}.onnx`, inp: land => land ? [480, 640] : [640, 480],
-    note: 'Mô hình của nhóm, học trên NYU Depth V2 (trong nhà, camera Kinect, 0,7–10 m). Vật gần hơn 0,7 m nằm ngoài dữ liệu học nên dễ bị đoán xa hơn thật.' },
+  repvit: { label: 'RepViT-BTS (bản cuối)', f: 518.86, bases: BASES, file: land => `repvit_bts_${land ? '480x640' : '640x480'}.onnx`, inp: land => land ? [480, 640] : [640, 480],
+    note: 'Mô hình cuối của nhóm (mạnh nhất): RepViT-M1.5 + BTS, có nhãn giả, CutDepth và drop path; δ1 0,925 trên test NYU. Học trên NYU Depth V2 (trong nhà, camera Kinect, 0,7–10 m). Vật gần hơn 0,7 m nằm ngoài dữ liệu học nên dễ bị đoán xa hơn thật.' },
+  cutdpt: { label: 'RepViT-BTS + CutDepth', f: 518.86, bases: XB, file: land => `cutdpt_s22_${land ? '480x640' : '640x480'}.onnx`, inp: land => land ? [480, 640] : [640, 480],
+    note: 'Mô hình của nhóm: RepViT-M1.5 + BTS, có nhãn giả và CutDepth, chưa có drop path (seed 22); δ1 0,908 trên test NYU. Chạy trên thiết bị thì lần đầu tải 97 MB.' },
+  rb: { label: 'RepViT-BTS gốc', f: 518.86, bases: XB, file: land => `rb_c0_s21_${land ? '480x640' : '640x480'}.onnx`, inp: land => land ? [480, 640] : [640, 480],
+    note: 'Mô hình của nhóm: RepViT-M1.5 thay bộ mã hóa DenseNet-161 của BTS, chưa thêm kỹ thuật nào (seed 21); δ1 0,887 trên test NYU (trung bình 2 seed; BTS gốc DenseNet-161: 0,886). Chạy trên thiết bị thì lần đầu tải 97 MB.' },
+  transnext: { label: 'TransNeXt-BTS', f: 518.86, serverOnly: true, inp: land => land ? [480, 640] : [640, 480],
+    note: 'Mô hình thứ hai của nhóm: bộ mã hóa lai CNN + ViT TransNeXt-Tiny ghép bộ giải mã BTS, học trên NYU Depth V2. δ1 0,907 trên test NYU (đo lại cho demo). Chỉ chạy được khi máy chủ GPU của nhóm đang bật.' },
   dav2s_indoor: { label: 'DAV2-S trong nhà', f: 886.81 * 640 / 1024, bases: REFB, file: land => `dav2s_indoor_${land ? '392x518' : '518x392'}.onnx`, inp: land => land ? [392, 518] : [518, 392],
     note: 'Mô hình tham chiếu Depth Anything V2 Small, học trên ảnh mô phỏng Hypersim; không phải mô hình của nhóm. Trên 654 ảnh test NYU (cùng cách đo): δ1 0,38 và đoán xa hơn thật khoảng 30%; RepViT-BTS: 0,93. Lần đầu tải 95 MB.' },
   dav2s_outdoor: { label: 'DAV2-S ngoài trời', f: 725.0087 * 640 / 1242, bases: REFB, file: land => `dav2s_outdoor_${land ? '392x518' : '518x392'}.onnx`, inp: land => land ? [392, 518] : [518, 392],
@@ -351,6 +358,7 @@ async function processImage(f) {
         return;
       } catch (e) { console.warn('server', e); SERVER = null; }
     }
+    if (M.serverOnly) { st.textContent = `${M.label} chỉ chạy trên máy chủ GPU của nhóm, hiện máy chủ đang tắt. Hãy chọn RepViT-BTS để chạy ngay trên thiết bị.`; return; }
     const [IH, IW] = M.inp(land), key = M.file(land);
     let rgba;
     if (IW === W) rgba = cx.getImageData(0, 0, W, H).data;
