@@ -45,6 +45,12 @@
   .ctl label span { width: 92px; flex: none; } .ctl label b { width: 62px; text-align: right; flex: none; font-weight: 600; }
   .ctl input[type=range] { flex: 1; accent-color: var(--org); height: 28px; }
   .ctl button { border: 1px solid var(--main); background: #fff; color: var(--navy); border-radius: 10px; padding: 6px 12px; font: inherit; font-size: .85rem; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; font-size: .88rem; }
+  .row span { width: 92px; } .ctl button.on { background: var(--main); color: #fff; }
+  .ctl #save { width: 100%; margin-top: 12px; background: var(--org); color: #fff; border: 0; padding: 14px; font-weight: 700; font-size: 1rem; }
+  .samples { font-size: .85rem; color: var(--mut); margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .samples button { border: 1px solid var(--main); background: #fff; color: var(--navy); border-radius: 10px; padding: 6px 12px; font: inherit; }
+  body.busy label[for=file], body.busy .samples button { opacity: .5; pointer-events: none; }
   .hint { font-size: .82rem; color: var(--mut); margin: 6px 0 0; }
   .legend { margin-top: 10px; display: none; } .legend .grad { height: 12px; border-radius: 6px; }
   .legend .ends { display: flex; justify-content: space-between; font-size: .82rem; color: var(--mut); margin-top: 3px; }
@@ -74,7 +80,8 @@
   <div class="card" id="demo">
     <h2>Thử mô hình</h2>
     <label class="btn primary" for="file">Chụp hoặc chọn ảnh<small>Nên dùng cảnh trong nhà</small></label>
-    <input id="file" type="file" accept="image/*" capture="environment" hidden>
+    <input id="file" type="file" accept="image/*" hidden>
+    <div class="samples">Hoặc thử ảnh mẫu: <button type="button" data-sample="mau_ngang.jpg">Phòng ăn</button><button type="button" data-sample="mau_doc.jpg">Con mèo</button></div>
     <div class="bar" id="bar"><div></div></div>
     <p id="status">Nếu máy chủ GPU của nhóm đang bật, ảnh được xử lý ở đó; nếu không, mô hình chạy ngay trên thiết bị của bạn.</p>
     <div class="stage" id="stage"><canvas id="cin"></canvas><canvas id="cout"></canvas><div id="split"></div><div id="pin"></div></div>
@@ -84,7 +91,9 @@
       <label><span>So sánh</span><input id="cmp" type="range" min="0" max="100" value="0"><b id="cmpv">Độ sâu</b></label>
       <label><span>Ngưỡng gần</span><input id="tlo" type="range" min="0" max="10" step="0.05"><b id="tlov"></b></label>
       <label><span>Ngưỡng xa</span><input id="thi" type="range" min="0" max="10" step="0.05"><b id="thiv"></b></label>
-      <button id="auto" type="button">Đặt lại ngưỡng tự động</button>
+      <div class="row"><span>Bảng màu</span><button type="button" data-cmap="magma" class="on">Magma</button><button type="button" data-cmap="turbo">Turbo</button><button type="button" data-cmap="gray">Xám</button></div>
+      <div class="row"><button id="nearest" type="button">Điểm gần nhất</button><button id="farthest" type="button">Điểm xa nhất</button><button id="auto" type="button">Ngưỡng tự động</button></div>
+      <button id="save" class="btn primary" type="button">Lưu / chia sẻ ảnh kết quả</button>
     </div>
   </div>
 
@@ -117,8 +126,20 @@ async function findServer() {   // tầng 1: máy chủ GPU (laptop), chỉ dùn
 ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
 const sessions = {}, st = document.getElementById('status'), bar = document.getElementById('bar');
-const grad = document.getElementById('grad');
-grad.style.background = 'linear-gradient(90deg,' + [0, 64, 128, 192, 255].map(i => `rgb(${LUT[3*i]},${LUT[3*i+1]},${LUT[3*i+2]})`).join(',') + ')';
+function turbo(x) {   // xấp xỉ đa thức của bảng màu Turbo (Mikhailov 2019)
+  const r = 0.13572138 + x * (4.61539260 + x * (-42.66032258 + x * (132.13108234 + x * (-152.94239396 + x * 59.28637943))));
+  const g = 0.09140261 + x * (2.19418839 + x * (4.84296658 + x * (-14.18503333 + x * (4.27729857 + x * 2.82956604))));
+  const b = 0.10667330 + x * (12.64194608 + x * (-60.58204836 + x * (110.36276771 + x * (-89.90310912 + x * 27.34824973))));
+  return [r, g, b].map(v => Math.round(255 * Math.min(1, Math.max(0, v))));
+}
+const LUTS = { magma: LUT, turbo: [], gray: [] };
+for (let i = 0; i < 256; i++) { LUTS.turbo.push(...turbo(1 - i / 255)); const g = 255 - i; LUTS.gray.push(g, g, g); }
+let CMAP = 'magma';
+function paintGrad() {
+  const L = LUTS[CMAP];
+  document.getElementById('grad').style.background = 'linear-gradient(90deg,' + [0, 32, 64, 96, 128, 160, 192, 224, 255].map(i => `rgb(${L[3*i]},${L[3*i+1]},${L[3*i+2]})`).join(',') + ')';
+}
+paintGrad();
 
 async function download(url) {
   const r = await fetch(url); if (!r.ok) throw new Error('Không tải được mô hình (' + r.status + ')');
@@ -152,13 +173,13 @@ function showLegend(lo, hi) {
 let DEPTH = null, DW = 0, DH = 0, AUTO = [0, 1];
 const $ = id => document.getElementById(id), fmt = v => v.toFixed(2).replace('.', ',') + ' m';
 function render() {
-  const lo = +$('tlo').value, hi = Math.max(+$('thi').value, lo + 0.05), c = colorize(DEPTH, DW, DH, LUT, lo, hi), co = $('cout');
+  const lo = +$('tlo').value, hi = Math.max(+$('thi').value, lo + 0.05), c = colorize(DEPTH, DW, DH, LUTS[CMAP], lo, hi), co = $('cout');
   co.width = DW; co.height = DH; co.getContext('2d').putImageData(new ImageData(c.rgba, DW, DH), 0, 0);
   $('tlov').textContent = fmt(lo); $('thiv').textContent = fmt(hi); showLegend(lo, hi);
 }
 function setDepth(d, W, H, lo, hi) {
   DEPTH = d; DW = W; DH = H; AUTO = [Math.floor(lo * 20) / 20, Math.ceil(hi * 20) / 20];
-  $('tlo').value = AUTO[0]; $('thi').value = AUTO[1]; $('ctl').style.display = 'block'; $('pin').style.display = 'none';
+  $('tlo').value = AUTO[0]; $('thi').value = AUTO[1]; $('ctl').style.display = 'block'; $('pin').style.display = 'none'; PIN = null;
   render(); compare();
 }
 function compare() {
@@ -173,19 +194,64 @@ $('thi').addEventListener('input', () => { if (+$('thi').value < +$('tlo').value
 $('auto').addEventListener('click', () => { $('tlo').value = AUTO[0]; $('thi').value = AUTO[1]; render(); });
 $('stage').addEventListener('click', ev => {
   if (!DEPTH) return;
-  const r = $('stage').getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
-  const x = Math.min(DW - 1, Math.max(0, Math.floor(fx * DW))), y = Math.min(DH - 1, Math.max(0, Math.floor(fy * DH)));
-  let s = 0, n = 0;   // trung bình ô 5×5 cho ổn định
+  const r = $('stage').getBoundingClientRect();
+  showPin(Math.min(DW - 1, Math.max(0, Math.floor((ev.clientX - r.left) / r.width * DW))), Math.min(DH - 1, Math.max(0, Math.floor((ev.clientY - r.top) / r.height * DH))));
+});
+document.querySelectorAll('[data-cmap]').forEach(b => b.addEventListener('click', () => {
+  CMAP = b.dataset.cmap; document.querySelectorAll('[data-cmap]').forEach(x => x.classList.toggle('on', x === b)); paintGrad(); if (DEPTH) render();
+}));
+let PIN = null;
+function showPin(x, y) {   // x, y: toạ độ điểm ảnh trên bản đồ độ sâu
+  let s = 0, n = 0;
   for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < DW && yy < DH) { s += DEPTH[yy * DW + xx]; n++; } }
-  const pin = $('pin'); pin.textContent = '≈ ' + fmt(s / n); pin.style.display = 'block';
-  const below = fy < 0.18;   // gần mép trên thì đặt nhãn xuống dưới điểm chạm
-  pin.classList.toggle('below', below);
+  const fx = (x + .5) / DW, fy = (y + .5) / DH, pin = $('pin'), below = fy < 0.18;
+  PIN = { x, y, v: s / n }; pin.textContent = '≈ ' + fmt(s / n); pin.style.display = 'block'; pin.classList.toggle('below', below);
   pin.style.left = `clamp(48px, ${fx * 100}%, calc(100% - 48px))`;
   pin.style.top = below ? `calc(${fy * 100}% + 14px)` : `calc(${fy * 100}% - 14px)`;
+}
+function extreme(far) {   // điểm gần/xa nhất, bỏ 3% viền ảnh và lấy trung vị lân cận cho đỡ nhiễu
+  const m = Math.round(DW * .03); let best = -1, bv = far ? -1 : 1e9;
+  for (let y = m; y < DH - m; y += 2) for (let x = m; x < DW - m; x += 2) { const v = DEPTH[y * DW + x]; if (far ? v > bv : v < bv) { bv = v; best = y * DW + x; } }
+  showPin(best % DW, Math.floor(best / DW));
+}
+$('nearest').addEventListener('click', () => DEPTH && extreme(false));
+$('farthest').addEventListener('click', () => DEPTH && extreme(true));
+$('save').addEventListener('click', async () => {
+  if (!DEPTH) return;
+  const cin = $('cin'), co = $('cout'), pad = 16, top = 46, foot = 70, W = DW * 2 + pad * 3, H = DH + top + foot;
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#156082'; g.fillRect(0, 0, W, top - 8);
+  g.fillStyle = '#fff'; g.font = '600 20px "Be Vietnam Pro", Arial'; g.textBaseline = 'middle';
+  g.fillText('RepViT-BTS · ước lượng độ sâu từ một ảnh', pad, (top - 8) / 2);
+  g.drawImage(cin, pad, top); g.drawImage(co, pad * 2 + DW, top);
+  if (PIN) {
+    const px = pad * 2 + DW + PIN.x, py = top + PIN.y;
+    for (const ox of [pad + PIN.x, px]) { g.beginPath(); g.arc(ox, py, 7, 0, 7); g.fillStyle = '#e97132'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); }
+    const t = '≈ ' + fmt(PIN.v); g.font = '700 18px "Be Vietnam Pro", Arial'; const tw = g.measureText(t).width + 16;
+    const bx = Math.min(Math.max(px - tw / 2, pad * 2 + DW), W - pad - tw), by = py > top + 40 ? py - 40 : py + 12;
+    g.fillStyle = '#1b3a5c'; g.fillRect(bx, by, tw, 28); g.fillStyle = '#fff'; g.fillText(t, bx + 8, by + 14);
+  }
+  const L = LUTS[CMAP], gy = top + DH + 14, gx = pad * 2 + DW;
+  for (let i = 0; i < DW; i++) { const k = 3 * Math.round(255 * i / (DW - 1)); g.fillStyle = `rgb(${L[k]},${L[k+1]},${L[k+2]})`; g.fillRect(gx + i, gy, 1, 12); }
+  g.fillStyle = '#1f2937'; g.font = '15px "Be Vietnam Pro", Arial';
+  g.fillText($('near').textContent, gx, gy + 30); const ft = $('far').textContent; g.fillText(ft, gx + DW - g.measureText(ft).width, gy + 30);
+  g.fillStyle = '#5b6470'; g.fillText('Ảnh đầu vào', pad, gy + 6); g.fillText('nguyenphuocdien.github.io/repvit-bts-depth', pad, gy + 30);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')), name = 'repvit_bts_do_sau.png', file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ files: [file], title: 'Bản đồ độ sâu RepViT-BTS' }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 });
 findServer();
-document.getElementById('file').addEventListener('change', async ev => {
-  const f = ev.target.files[0]; if (!f) return;
+document.getElementById('file').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) processImage(f); ev.target.value = ''; });
+document.querySelectorAll('[data-sample]').forEach(b => b.addEventListener('click', async () => {
+  st.textContent = 'Đang mở ảnh mẫu…'; processImage(await (await fetch(b.dataset.sample)).blob());
+}));
+let BUSY = false;
+async function processImage(f) {
+  if (BUSY) return; BUSY = true; document.body.classList.add('busy');
   try {
     const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
     const land = bmp.width >= bmp.height, W = land ? 640 : 480, H = land ? 480 : 640, key = land ? '480x640' : '640x480';
@@ -205,7 +271,7 @@ document.getElementById('file').addEventListener('change', async ev => {
         const raw = Uint8Array.from(atob(c.d16), ch => ch.charCodeAt(0)), u16 = new Uint16Array(raw.buffer), d = new Float32Array(u16.length);
         for (let i = 0; i < u16.length; i++) d[i] = u16[i] / 1000;
         setDepth(d, c.w, c.h, c.lo, c.hi);
-        st.textContent = `Xong sau ${((performance.now() - t0) / 1000).toFixed(1).replace('.', ',')} giây (máy chủ GPU). Màu sáng là gần, màu tối là xa. Chạm vào ảnh để xem khoảng cách.`;
+        st.textContent = `Xong sau ${((performance.now() - t0) / 1000).toFixed(1).replace('.', ',')} giây (máy chủ GPU). Chạm vào ảnh để xem khoảng cách.`;
         return;
       } catch (e) { console.warn('server', e); SERVER = null; }
     }
@@ -220,9 +286,10 @@ document.getElementById('file').addEventListener('change', async ev => {
     catch (e) { console.warn('run failed, retry wasm', e); s = await session(key, true); res = await s.run(feed()); }
     const ms = performance.now() - t0, dd = Float32Array.from(res.depth.data);
     setDepth(dd, W, H, percentile(dd, 0.02), percentile(dd, 0.98));
-    st.textContent = `Xong sau ${(ms / 1000).toFixed(1).replace('.', ',')} giây (trên thiết bị). Màu sáng là gần, màu tối là xa. Chạm vào ảnh để xem khoảng cách.`;
+    st.textContent = `Xong sau ${(ms / 1000).toFixed(1).replace('.', ',')} giây (trên thiết bị). Chạm vào ảnh để xem khoảng cách.`;
   } catch (e) { st.textContent = 'Lỗi: ' + e.message; console.error(e); }
-});
+  finally { BUSY = false; document.body.classList.remove('busy'); }
+}
 </script>
 </body>
 </html>
