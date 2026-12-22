@@ -10,8 +10,9 @@ function percentile(d, q) {
   for (let i = 0; i < d.length; i += step) s.push(d[i]);
   s.sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(q * (s.length - 1)))];
 }
-function colorize(d, W, H, LUT) {
-  const lo = percentile(d, 0.02), hi = percentile(d, 0.98), out = new Uint8ClampedArray(4 * W * H);
+function colorize(d, W, H, LUT, lo, hi) {
+  if (lo === undefined) { lo = percentile(d, 0.02); hi = percentile(d, 0.98); }
+  const out = new Uint8ClampedArray(4 * W * H);
   for (let i = 0; i < W * H; i++) {
     const t = Math.min(255, Math.max(0, Math.round(255 * (d[i] - lo) / Math.max(hi - lo, 1e-6))));
     out[4 * i] = LUT[3 * t]; out[4 * i + 1] = LUT[3 * t + 1]; out[4 * i + 2] = LUT[3 * t + 2]; out[4 * i + 3] = 255;

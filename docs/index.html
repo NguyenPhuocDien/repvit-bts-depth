@@ -32,6 +32,20 @@
   .out { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
   .out figure { margin: 0; } .out canvas { width: 100%; border-radius: 10px; display: block; background: #f3f4f6; }
   figcaption { text-align: center; font-size: .82rem; color: var(--mut); margin-top: 4px; }
+  .stage { position: relative; margin-top: 12px; border-radius: 10px; overflow: hidden; background: #f3f4f6; touch-action: manipulation; }
+  .stage canvas { width: 100%; display: block; }
+  #cout { position: absolute; inset: 0; height: 100%; }
+  #split { position: absolute; top: 0; bottom: 0; width: 3px; background: #fff; box-shadow: 0 0 4px #0008; pointer-events: none; }
+  #pin { position: absolute; display: none; transform: translate(-50%, -100%); pointer-events: none; background: var(--navy); color: #fff;
+         font-weight: 700; font-size: .95rem; padding: 4px 10px; border-radius: 10px; white-space: nowrap; }
+  #pin::after { content: ''; position: absolute; left: 50%; bottom: -12px; width: 10px; height: 10px; margin-left: -6px; border-radius: 50%; border: 2px solid #fff; background: var(--org); }
+  #pin.below { transform: translate(-50%, 0); } #pin.below::after { bottom: auto; top: -12px; }
+  .ctl { display: none; margin-top: 12px; }
+  .ctl label { display: flex; align-items: center; gap: 10px; font-size: .88rem; color: var(--ink); margin: 8px 0; }
+  .ctl label span { width: 92px; flex: none; } .ctl label b { width: 62px; text-align: right; flex: none; font-weight: 600; }
+  .ctl input[type=range] { flex: 1; accent-color: var(--org); height: 28px; }
+  .ctl button { border: 1px solid var(--main); background: #fff; color: var(--navy); border-radius: 10px; padding: 6px 12px; font: inherit; font-size: .85rem; }
+  .hint { font-size: .82rem; color: var(--mut); margin: 6px 0 0; }
   .legend { margin-top: 10px; display: none; } .legend .grad { height: 12px; border-radius: 6px; }
   .legend .ends { display: flex; justify-content: space-between; font-size: .82rem; color: var(--mut); margin-top: 3px; }
   .note { font-size: .8rem; color: var(--mut); line-height: 1.45; }
@@ -63,11 +77,15 @@
     <input id="file" type="file" accept="image/*" capture="environment" hidden>
     <div class="bar" id="bar"><div></div></div>
     <p id="status">Nếu máy chủ GPU của nhóm đang bật, ảnh được xử lý ở đó; nếu không, mô hình chạy ngay trên thiết bị của bạn.</p>
-    <div class="out">
-      <figure><canvas id="cin"></canvas><figcaption>Ảnh đầu vào (cắt về tỉ lệ 4:3)</figcaption></figure>
-      <figure><canvas id="cout"></canvas><figcaption>Bản đồ độ sâu</figcaption></figure>
-    </div>
+    <div class="stage" id="stage"><canvas id="cin"></canvas><canvas id="cout"></canvas><div id="split"></div><div id="pin"></div></div>
     <div class="legend" id="legend"><div class="grad" id="grad"></div><div class="ends"><span id="near">gần</span><span id="far">xa</span></div></div>
+    <div class="ctl" id="ctl">
+      <p class="hint">Chạm vào ảnh để xem khoảng cách ước lượng tới điểm đó.</p>
+      <label><span>So sánh</span><input id="cmp" type="range" min="0" max="100" value="0"><b id="cmpv">Độ sâu</b></label>
+      <label><span>Ngưỡng gần</span><input id="tlo" type="range" min="0" max="10" step="0.05"><b id="tlov"></b></label>
+      <label><span>Ngưỡng xa</span><input id="thi" type="range" min="0" max="10" step="0.05"><b id="thiv"></b></label>
+      <button id="auto" type="button">Đặt lại ngưỡng tự động</button>
+    </div>
   </div>
 
   <div class="card note">
@@ -131,6 +149,40 @@ function showLegend(lo, hi) {
   document.getElementById('near').textContent = `Gần ≈ ${lo.toFixed(2).replace('.', ',')} m`;
   document.getElementById('far').textContent = `Xa ≈ ${hi.toFixed(2).replace('.', ',')} m`;
 }
+let DEPTH = null, DW = 0, DH = 0, AUTO = [0, 1];
+const $ = id => document.getElementById(id), fmt = v => v.toFixed(2).replace('.', ',') + ' m';
+function render() {
+  const lo = +$('tlo').value, hi = Math.max(+$('thi').value, lo + 0.05), c = colorize(DEPTH, DW, DH, LUT, lo, hi), co = $('cout');
+  co.width = DW; co.height = DH; co.getContext('2d').putImageData(new ImageData(c.rgba, DW, DH), 0, 0);
+  $('tlov').textContent = fmt(lo); $('thiv').textContent = fmt(hi); showLegend(lo, hi);
+}
+function setDepth(d, W, H, lo, hi) {
+  DEPTH = d; DW = W; DH = H; AUTO = [Math.floor(lo * 20) / 20, Math.ceil(hi * 20) / 20];
+  $('tlo').value = AUTO[0]; $('thi').value = AUTO[1]; $('ctl').style.display = 'block'; $('pin').style.display = 'none';
+  render(); compare();
+}
+function compare() {
+  const v = +$('cmp').value;   // 0: toàn bộ là độ sâu; 100: toàn bộ là ảnh gốc
+  $('cout').style.clipPath = `inset(0 0 0 ${v}%)`; $('split').style.left = `calc(${v}% - 1px)`;
+  $('split').style.display = v > 0 && v < 100 ? 'block' : 'none';
+  $('cmpv').textContent = v === 0 ? 'Độ sâu' : v === 100 ? 'Ảnh gốc' : v + '%';
+}
+$('cmp').addEventListener('input', compare);
+$('tlo').addEventListener('input', () => { if (+$('tlo').value > +$('thi').value - 0.05) $('thi').value = +$('tlo').value + 0.05; render(); });
+$('thi').addEventListener('input', () => { if (+$('thi').value < +$('tlo').value + 0.05) $('tlo').value = Math.max(0, +$('thi').value - 0.05); render(); });
+$('auto').addEventListener('click', () => { $('tlo').value = AUTO[0]; $('thi').value = AUTO[1]; render(); });
+$('stage').addEventListener('click', ev => {
+  if (!DEPTH) return;
+  const r = $('stage').getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+  const x = Math.min(DW - 1, Math.max(0, Math.floor(fx * DW))), y = Math.min(DH - 1, Math.max(0, Math.floor(fy * DH)));
+  let s = 0, n = 0;   // trung bình ô 5×5 cho ổn định
+  for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const xx = x + i, yy = y + j; if (xx >= 0 && yy >= 0 && xx < DW && yy < DH) { s += DEPTH[yy * DW + xx]; n++; } }
+  const pin = $('pin'); pin.textContent = '≈ ' + fmt(s / n); pin.style.display = 'block';
+  const below = fy < 0.18;   // gần mép trên thì đặt nhãn xuống dưới điểm chạm
+  pin.classList.toggle('below', below);
+  pin.style.left = `clamp(48px, ${fx * 100}%, calc(100% - 48px))`;
+  pin.style.top = below ? `calc(${fy * 100}% + 14px)` : `calc(${fy * 100}% - 14px)`;
+});
 findServer();
 document.getElementById('file').addEventListener('change', async ev => {
   const f = ev.target.files[0]; if (!f) return;
@@ -150,10 +202,10 @@ document.getElementById('file').addEventListener('change', async ev => {
         const blob = await new Promise(r => cin.toBlob(r, 'image/jpeg', 0.92));
         const t0 = performance.now(), c = await (await fetch(srv + '/depth', { method: 'POST', body: blob })).json();
         if (c.error) throw new Error(c.error);
-        const img = new Image(); img.src = 'data:image/png;base64,' + c.png; await img.decode();
-        co.width = c.w; co.height = c.h; co.getContext('2d').drawImage(img, 0, 0);
-        showLegend(c.lo, c.hi);
-        st.textContent = `Xong sau ${((performance.now() - t0) / 1000).toFixed(1).replace('.', ',')} giây (máy chủ GPU). Màu sáng là gần, màu tối là xa.`;
+        const raw = Uint8Array.from(atob(c.d16), ch => ch.charCodeAt(0)), u16 = new Uint16Array(raw.buffer), d = new Float32Array(u16.length);
+        for (let i = 0; i < u16.length; i++) d[i] = u16[i] / 1000;
+        setDepth(d, c.w, c.h, c.lo, c.hi);
+        st.textContent = `Xong sau ${((performance.now() - t0) / 1000).toFixed(1).replace('.', ',')} giây (máy chủ GPU). Màu sáng là gần, màu tối là xa. Chạm vào ảnh để xem khoảng cách.`;
         return;
       } catch (e) { console.warn('server', e); SERVER = null; }
     }
@@ -166,10 +218,9 @@ document.getElementById('file').addEventListener('change', async ev => {
     let res;
     try { res = await s.run(feed()); }
     catch (e) { console.warn('run failed, retry wasm', e); s = await session(key, true); res = await s.run(feed()); }
-    const ms = performance.now() - t0, c = colorize(res.depth.data, W, H, LUT);
-    co.width = W; co.height = H; co.getContext('2d').putImageData(new ImageData(c.rgba, W, H), 0, 0);
-    showLegend(c.lo, c.hi);
-    st.textContent = `Xong sau ${(ms / 1000).toFixed(1).replace('.', ',')} giây (trên thiết bị). Màu sáng là gần, màu tối là xa.`;
+    const ms = performance.now() - t0, dd = Float32Array.from(res.depth.data);
+    setDepth(dd, W, H, percentile(dd, 0.02), percentile(dd, 0.98));
+    st.textContent = `Xong sau ${(ms / 1000).toFixed(1).replace('.', ',')} giây (trên thiết bị). Màu sáng là gần, màu tối là xa. Chạm vào ảnh để xem khoảng cách.`;
   } catch (e) { st.textContent = 'Lỗi: ' + e.message; console.error(e); }
 });
 </script>
